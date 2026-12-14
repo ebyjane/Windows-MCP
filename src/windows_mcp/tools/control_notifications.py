@@ -222,7 +222,9 @@ class ControlToolGate(Middleware):
         finally:
             self.controller.close_consent(answer)
         # An ignored prompt that saw input returns timeout; begin_call reports USER_CONTROL.
-        if answer not in ("allow", "timeout"):
+        if answer != "allow":
+            if answer == "timeout" and self.controller.status()["state"] == "user":
+                return
             from windows_mcp.desktop.control import ControlBlocked
 
             code = "CONTROL_DENIED" if answer == "deny" else "CONTROL_UNAVAILABLE"

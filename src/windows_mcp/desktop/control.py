@@ -335,20 +335,17 @@ class ControlCoordinator:
             return True
 
     def close_consent(self, answer: str) -> None:
-        """Apply allow, deny, timeout or error; an ignored prompt with input denies."""
+        """Only explicit approval grants control; all other responses deni it."""
         now = time.monotonic()
         changed = False
         with self._lock:
             touched = self._last_physical_event > self._consent_started
-            granted = answer == "allow" or (answer == "timeout" and not touched)
-            # Input that answered the prompt, or follows a click on Allow within the grace,
-            # is not a takeover. Input after an unattended countdown still is.
+            granted = answer == "allow"
+            # Only explicit approval receives the grace period for the Allow click.
             if not granted:
                 self._input_floor = 0.0
-            elif answer == "allow":
-                self._input_floor = now + _CONSENT_GRACE_SECONDS
             else:
-                self._input_floor = now
+                self._input_floor = now + _CONSENT_GRACE_SECONDS
             if granted and self._state == "user":
                 changed = self._set_locked("ready")  # The person at the desk handed it over.
             elif touched and not granted and self._state == "ready":

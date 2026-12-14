@@ -66,17 +66,15 @@ def test_unanswered_or_refused_prompt_with_input_keeps_user_in_control(answer):
         owner.begin_call("Click")
 
 
-def test_unattended_timeout_grants_until_the_user_takes_over():
+def test_unattended_timeout_does_not_grant_consent():
     owner = _ready_owner()
     assert owner.open_consent()
     owner.close_consent("timeout")
     assert owner.status()["state"] == "ready"
-    assert not owner.open_consent()  # Granted consent is not asked again.
-    _physical_input(owner)
-    assert owner.status()["state"] == "user"
-    owner._last_physical_event = owner._last_user = control.time.monotonic() - 60
-    assert owner.status()["state"] == "ready"
-    assert owner.open_consent()
+    assert not owner._consented
+    assert owner.open_consent()  # A later attempt must ask again.
+    owner.close_consent("allow")
+    assert owner._consented
 
 
 def test_prompt_can_be_disabled_and_never_interrupts_a_lease():
@@ -144,9 +142,35 @@ async def test_gate_asks_an_active_user_instead_of_refusing():
 
 
 @pytest.mark.asyncio
+async def test_gate_timeout_after_user_input_returns_user_control():
+    owner = _ready_owner()
+    asked, effects = [], []
+
+    def timeout_after_input(seconds):
+        asked.append(seconds)
+        _physical_input(owner)
+        return "timeout"
+
+    mcp = FastMCP("user-control")
+    mcp.add_middleware(
+        ControlToolGate(owner, ControlNotifier(owner), ask_consent=timeout_after_input)
+    )
+
+    @mcp.tool(name="Click")
+    def click():
+        effects.append("clicked")
+
+    async with Client(mcp) as client:
+        result = await client.call_tool("Click", raise_on_error=False)
+        assert result.is_error and "USER_CONTROL" in result.content[0].text
+        assert effects == []
+    assert asked == [10]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("answer", "code"),
-    [("allow", None), ("deny", "CONTROL_DENIED"), ("error", "CONTROL_UNAVAILABLE")],
+    [("allow", None), ("deny", "CONTROL_DENIED"), ("timeout", "CONTROL_UNAVAILABLE"), ("error", "CONTROL_UNAVAILABLE")],
 )
 async def test_gate_asks_once_per_control_period(answer, code):
     owner = _ready_owner()
