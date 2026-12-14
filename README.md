@@ -1103,3 +1103,18 @@ Made with ❤️ by [CursorTouch](https://github.com/CursorTouch)
   url={https://github.com/CursorTouch/Windows-MCP}
 }
 ```
+
+## Restricted JARVIS profile
+
+This fork includes an optional `jarvis` registration profile for use behind the JARVIS approval gateway. It registers only the desktop status, display, snapshot, app/window, input, multi-action, and notification modules. It does not register PowerShell, filesystem, browser scraping, clipboard, process, or registry modules.
+
+Run locally over stdio with strict desktop ownership/consent:
+
+```powershell
+$env:WINDOWS_MCP_PROFILE = "jarvis"
+$env:WINDOWS_MCP_CONTROL_POLICY = "strict"
+uv run windows-mcp serve --control-policy strict
+```
+
+The default `full` profile remains unchanged for ordinary Windows-MCP use. The JARVIS profile is defense in depth, not an authorization system: callers must still enforce per-tool policy and human approval. In particular, the `App` tool's arbitrary executable-launch mode is rejected by the JARVIS gateway. Do not expose this server through an HTTP transport or public listener for JARVIS integration.
+
